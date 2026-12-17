@@ -1,8 +1,30 @@
+import "dotenv/config";
 import { createDMWorker } from "@/lib/queue/dm-worker";
 import { recordWorkerHeartbeat } from "@/lib/ops/worker-health";
 import { reconcileComments } from "@/lib/polling/comment-reconciler";
 import { attachPendingNextReels } from "@/lib/automation/attach-next-reel";
 import os from "node:os";
+
+function requireWorkerEnv() {
+  const missing = ["DATABASE_URL", "REDIS_URL", "ENCRYPTION_KEY", "NEXTAUTH_SECRET"].filter(
+    (k) => !process.env[k]?.trim()
+  );
+  if (missing.length) {
+    console.error(
+      `[DM Worker] Missing env: ${missing.join(", ")}. Run from the project root with .env present (or use: npm run worker:install-mac).`
+    );
+    process.exit(1);
+  }
+}
+
+requireWorkerEnv();
+
+process.on("uncaughtException", (error) => {
+  console.error("[DM Worker] Uncaught exception:", error);
+});
+process.on("unhandledRejection", (reason) => {
+  console.error("[DM Worker] Unhandled rejection:", reason);
+});
 
 const worker = createDMWorker();
 const startedAt = new Date().toISOString();

@@ -318,6 +318,16 @@ Meta's `/me` returns two IDs. The `id` field is app-scoped. The `user_id` field 
 
 Hit `/api/health` any time. It reports the database, Redis, queue, and worker heartbeat. If `worker.healthy` is false, the worker is not running or cannot reach Redis, and no DM will send even though webhooks are being received.
 
+Comment webhooks from Meta are best-effort and often never arrive; the worker's polling sweep is what still picks up keyword comments within a few minutes. Do not rely on webhooks alone.
+
+### DMs fail with “disabled access to Instagram Direct Messaging Outside of Instagram App”
+
+Instagram blocked API DMs for the account. On the phone, logged in as that professional account: **Settings and privacy** → **Messages and story replies** (wording varies by app version) and turn on access for connected tools / messaging outside the Instagram app. In **Meta Business Suite** → **All tools** → **Instagram** → **Partner apps** (or **Connected tools**), open your Meta app and enable **Access all conversations** and **Take control of conversations**, as in the section above about Partner apps.
+
+### Webhook signature warnings but console tests look green
+
+Set **both** `FACEBOOK_APP_SECRET` and `INSTAGRAM_APP_SECRET` on Vercel (Unified login still signs some webhook tests with the Instagram product secret). The callback URL must be exactly `https://your-app.vercel.app/api/webhook` on your **primary** Vercel domain — redirects break Meta delivery. Real comment webhooks require the app to be **Live**, not Development-only tests.
+
 If you want to inspect where a comment stopped, the Postgres tables tell you: `WebhookEvent` for delivery, `DmLog` for send status and errors, `OperationalEvent` for worker crashes and the polling reconciler's sweep logs.
 
 ## Local development
@@ -347,6 +357,21 @@ Run the two processes in separate terminals:
 npm run dev
 npm run worker
 ```
+
+### Keep the worker running on your Mac
+
+The worker must stay up to send DMs and to poll Instagram every few minutes for comments Meta never webhooks. A one-off `nohup npm run worker` stops when the shell dies, when the Mac sleeps without a restart policy, or when the process had no `.env` loaded.
+
+From the project root, install it as a per-user **launchd** job (auto-start at login, restart on crash):
+
+```bash
+npm run worker:install-mac
+npm run worker:status
+```
+
+Logs live in `~/Library/Logs/OpenReply/worker.log`. Stop with `launchctl bootout gui/$(id -u)/com.openreply.dm-worker`.
+
+`worker/dm-worker.ts` loads `.env` from the project directory; keep that file next to `package.json` on the machine that runs the worker.
 
 For your provider to reach local webhooks, run an HTTPS tunnel and set `NEXTAUTH_URL` to it. For direct Meta, update its webhook and redirect URLs too. Configure the Zernio connection after setting the public URL so registration uses the tunnel:
 
